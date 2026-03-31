@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+<title>MBM Combat Tracker</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0a0e1a;color:#e0e6ed;padding:16px;line-height:1.5;min-height:100vh;background-image:radial-gradient(circle at 20% 50%,rgba(0,212,255,.1) 0%,transparent 50%),radial-gradient(circle at 80% 80%,rgba(255,107,107,.05) 0%,transparent 50%)}
+.container{max-width:1800px;margin:0 auto}.hidden{display:none!important}
+h1{color:#00d4ff;text-align:center;margin-bottom:16px;font-size:2em;text-shadow:0 0 20px rgba(0,212,255,.5)}
+button{background:#1a2b4a;color:#00d4ff;border:2px solid #00d4ff;padding:8px 16px;cursor:pointer;border-radius:5px;font-size:13px;font-weight:bold;transition:all .2s;display:flex;align-items:center;gap:4px}
+button:hover{background:#00d4ff;color:#0a0e1a;box-shadow:0 4px 12px rgba(0,212,255,.4)}button:disabled{opacity:.5;cursor:not-allowed}button:disabled:hover{background:#1a2b4a;color:#00d4ff;box-shadow:none}
+.small-btn{padding:2px 6px;font-size:10px}.accent-btn{background:#00d4ff;color:#0a0e1a;border-color:#00d4ff}
+.icon-btn{width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:12px;line-height:1;min-width:20px}
+/* Lobby */
+.lobby{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:70vh;gap:16px}
+.lobby-title{font-size:2.8em;color:#00d4ff;text-shadow:0 0 30px rgba(0,212,255,.6);text-align:center}
+.lobby-sub{color:#a0aec0;font-size:.95em;text-align:center;margin-bottom:10px}
+.lobby-box{background:#1a2b4a;border:2px solid #2a3f5f;border-radius:12px;padding:24px;width:100%;max-width:420px}
+.lobby-box label{display:block;color:#00d4ff;font-weight:bold;font-size:.85em;margin-bottom:4px}
+.lobby-box input{background:#2a3f5f;border:1px solid #00d4ff;color:#e0e6ed;padding:8px 10px;border-radius:5px;font-size:14px;width:100%;margin-bottom:12px}
+.lobby-box input:focus{outline:none;box-shadow:0 0 6px rgba(0,212,255,.3)}
+.lobby-divider{text-align:center;color:#a0aec0;font-size:.85em;margin:10px 0}
+.lobby-row{display:flex;gap:8px;align-items:flex-end}.lobby-row input{margin-bottom:0;flex:1}
+.lobby-row button{white-space:nowrap;height:38px}
+.lobby-btn{width:100%;justify-content:center;padding:10px;font-size:1em;border-radius:8px}
+.room-code-display{font-family:monospace;font-size:1.8em;color:#ffd700;text-align:center;letter-spacing:4px;padding:10px;background:#2a3f5f;border-radius:8px;margin:8px 0}
+.game-data-hint{color:#a0aec0;font-size:.78em;text-align:center;margin-top:8px}.game-data-hint.loaded{color:#4caf50}
+/* Toolbar */
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding:8px 12px;background:#1a2b4a;border-radius:8px;border:1px solid #2a3f5f;flex-wrap:wrap;gap:8px}
+.toolbar-left{display:flex;align-items:center;gap:8px}.toolbar-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.toolbar-title{color:#00d4ff;font-weight:bold;font-size:1.1em}
+.toolbar-code{font-family:monospace;color:#ffd700;font-size:1em;background:#2a3f5f;padding:2px 8px;border-radius:4px;letter-spacing:2px}
+/* Cost bar */
+.cost-summary{text-align:center;margin-bottom:12px;padding:8px;background:#1a2b4a;border-radius:8px;border:1px solid #2a3f5f;display:flex;justify-content:center;gap:16px;flex-wrap:wrap;align-items:center;font-size:.9em}
+.cost-block{text-align:center}.cost-label{font-size:.8em;color:#a0aec0}.cost-number{font-size:1.2em;font-weight:bold;color:#00d4ff}.cost-number.penalty{color:#ff6b6b}
+/* Cards */
+.sim-card{background:linear-gradient(135deg,#1a2b4a 0%,#16213e 100%);border:2px solid #2a3f5f;border-radius:10px;padding:16px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,0,0,.4);transition:border-color .3s}
+.sim-card:hover{border-color:#00d4ff}.sim-card.minimized{padding:10px 16px}.sim-card.minimized .sim-header{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.minimize-btn{width:20px;height:20px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;line-height:1;min-width:20px;border-color:#a0aec0;color:#a0aec0}
+.minimize-btn:hover{background:#a0aec0;color:#0a0e1a}
+.sim-card.team-mine{border-left:4px solid #00d4ff}.sim-card.team-opp{border-left:4px solid #ff6b6b}
+.sim-card.squad-member{border-left:4px solid #ffd700;opacity:.92}.sim-card.nested-card{border:2px dashed #ce93d8;margin:8px 0;padding:12px}
+.sim-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #2a3f5f;gap:10px;flex-wrap:wrap}
+.sim-name{font-size:1.1em;font-weight:bold;color:#00d4ff}
+.frame-info{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px}
+.tag{font-size:.72em;color:#a0aec0;background:#2a3f5f;padding:1px 6px;border-radius:8px}
+.tag.combined{background:linear-gradient(135deg,#ff6b6b,#ff5252);color:#fff;font-weight:bold}.tag.warning{background:#ff5252}
+.tag.size-small{border:1px solid #4caf50}.tag.size-medium{border:1px solid #00d4ff}.tag.size-large{border:1px solid #ff9800}.tag.size-colossal{border:1px solid #ff5252}
+.tag.squad{background:rgba(255,215,0,.2);color:#ffd700;border:1px solid #ffd700}.tag.nested-tag{background:rgba(206,147,216,.2);color:#ce93d8;border:1px solid #ce93d8}
+.economy-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.78em}
+.economy-item{display:flex;align-items:center;gap:2px}.economy-label{color:#a0aec0}.economy-value{color:#ffd700;font-weight:bold}
+.sim-actions{display:flex;gap:4px;align-items:flex-start}
+.sim-body{display:grid;grid-template-columns:190px 1fr 1fr;gap:10px}.sim-body.combined-mode{grid-template-columns:1fr}.sim-column{min-width:0}
+.card-section{background:#1a2b4a;padding:8px;border-radius:7px;border:1px solid #2a3f5f;margin-bottom:6px}
+.card-section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:#00d4ff;font-weight:bold;font-size:.85em}
+.stat-row{background:#2a3f5f;padding:3px 5px;border-radius:5px;display:flex;align-items:center;justify-content:space-between;gap:2px;margin-bottom:3px}
+.stat-label{font-size:.75em;color:#a0aec0;min-width:36px}.stat-controls{display:flex;align-items:center;gap:2px}
+.stat-input{width:32px;text-align:center;background:transparent;border:none;font-weight:bold;color:#fff;font-size:.85em;padding:0}.stat-input:focus{outline:none}
+.stat-value{font-weight:bold;color:#fff;font-size:.85em;min-width:24px;text-align:center}
+input[type="number"]::-webkit-outer-spin-button,input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}input[type="number"]{-moz-appearance:textfield}
+.dice-pool-row{margin-bottom:5px}.dice-pool-header{display:flex;align-items:center;gap:4px;margin-bottom:3px;flex-wrap:wrap}
+.dice-pool-label{font-weight:bold;font-size:.76em}.dice-pool-label.white{color:#e0e6ed}.dice-pool-label.black{color:#a060d0}
+.dice-controls{display:flex;align-items:center;gap:2px}.dice-controls select,.dice-controls input[type="number"]{width:46px;padding:1px 2px;font-size:.75em;text-align:center;background:#2a3f5f;border:1px solid #00d4ff;color:#e0e6ed;border-radius:4px}.dice-controls button{font-size:.65em;padding:1px 5px}
+.dice-tray{display:flex;flex-wrap:wrap;gap:2px}
+.die-face{width:30px;height:30px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:.82em;position:relative;user-select:none}
+.die-face.interactive{cursor:pointer;transition:transform .15s}.die-face.interactive:hover{transform:scale(1.15)}.die-face.interactive:active{transform:scale(.95)}
+.die-face.white-die{background:linear-gradient(145deg,#f0f0f0,#d0d0d0);color:#1a1a2e;border:2px solid #e0e0e0;box-shadow:1px 1px 2px rgba(0,0,0,.3)}
+.die-face.black-die{background:linear-gradient(145deg,#3a2055,#2a1040);color:#d4a0ff;border:2px solid #6a3090;box-shadow:1px 1px 2px rgba(0,0,0,.4)}
+.die-size{position:absolute;bottom:0;right:1px;font-size:.42em;opacity:.6}
+.item-card{background:#2a3f5f;padding:7px;border-radius:5px;margin-bottom:5px}.item-card:last-child{margin-bottom:0}
+.item-header{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:3px}
+.item-name{font-weight:bold;color:#00d4ff;font-size:.85em;flex:1}
+.pilot-details{display:flex;gap:4px;font-size:.75em;color:#a0aec0;flex-wrap:wrap;align-items:center;margin-bottom:3px}
+.pilot-tag{background:#1a2b4a;padding:1px 4px;border-radius:5px;font-size:.82em}
+.talent-tag{display:inline-flex;align-items:center;gap:2px;background:#1a2b4a;padding:1px 6px;border-radius:5px;font-size:.75em;margin:1px}
+.talent-tag .ai-badge{background:#ff6b6b;color:#fff;padding:0 2px;border-radius:2px;font-size:.68em;font-weight:bold}
+.info-box{background:rgba(0,212,255,.1);border:1px solid #00d4ff;border-radius:5px;padding:5px 8px;margin-bottom:6px;font-size:.78em;color:#88ccff}.info-box div{margin-bottom:1px}
+.fx-box{background:rgba(76,175,80,.08);border:1px solid rgba(76,175,80,.4);border-radius:5px;padding:5px 8px;margin-bottom:6px;font-size:.75em;color:#81c784}.fx-box div{margin-bottom:1px}
+.attachment-indent{margin-left:14px;border-left:2px solid #00d4ff;padding-left:6px}
+.attachment-label{font-size:.68em;color:#00d4ff;font-weight:bold;margin-bottom:1px}
+.mod-state-bar{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap}
+.mod-state-btn{padding:1px 5px;font-size:.65em;border-radius:3px;cursor:pointer;border:1px solid;background:transparent;display:inline-flex;align-items:center;gap:2px;font-weight:bold}
+.mod-state-btn.destroy{color:#ff5252;border-color:#ff5252}.mod-state-btn.destroy:hover{background:#ff5252;color:#fff}
+.mod-state-btn.disable{color:#ff9800;border-color:#ff9800}.mod-state-btn.disable:hover{background:#ff9800;color:#fff}
+.mod-state-btn.exhaust{color:#a0aec0;border-color:#a0aec0}.mod-state-btn.exhaust:hover{background:#a0aec0;color:#0a0e1a}
+.mod-state-btn.restore{color:#4caf50;border-color:#4caf50}.mod-state-btn.restore:hover{background:#4caf50;color:#fff}
+.item-card.mod-destroyed{opacity:.45;background:repeating-linear-gradient(135deg,#2a3f5f,#2a3f5f 8px,#1e2d45 8px,#1e2d45 16px)}
+.item-card.mod-disabled{opacity:.65;border-left:3px solid #ff9800}
+.item-card.mod-exhausted{opacity:.75;border-left:3px solid #a0aec0}
+.mod-state-badge{font-size:.62em;padding:1px 4px;border-radius:3px;font-weight:bold;margin-left:4px}
+.mod-state-badge.destroyed{background:#ff5252;color:#fff}.mod-state-badge.disabled{background:#ff9800;color:#fff}
+.mod-state-badge.exhausted{background:#a0aec0;color:#0a0e1a}
+.granted-tag{font-size:.68em;color:#4caf50;background:rgba(76,175,80,.15);padding:1px 4px;border-radius:4px;border:1px dashed #4caf50}
+.removed-tag{font-size:.68em;color:#ff5252;background:rgba(255,82,82,.15);padding:1px 4px;border-radius:4px;text-decoration:line-through}
+.blocked-tag{font-size:.68em;color:#ff5252;background:rgba(255,82,82,.15);padding:1px 4px;border-radius:4px;text-decoration:line-through}
+.fx-note{font-size:.65em;color:#81c784;font-style:italic}
+.virtual-mod{background:rgba(76,175,80,.1);border:1px dashed #4caf50;padding:5px 7px;border-radius:5px;margin-bottom:4px;font-size:.8em}
+.virtual-mod .vm-source{font-size:.68em;color:#81c784}
+.profile-dice{display:inline-flex;align-items:center;gap:2px;font-size:.72em;padding:1px 5px;border-radius:4px;background:rgba(76,175,80,.15);border:1px dashed #4caf50;color:#4caf50;margin:1px}
+.profile-dice .pd-stepped{color:#ffd700;font-weight:bold}.profile-dice .pd-orig{font-size:.8em;text-decoration:line-through;opacity:.55;margin-left:1px}
+.mod-tags{font-size:.76em;color:#c8d6e5;margin-top:2px;line-height:1.6}
+.mod-tags .mtag{background:#2a3f5f;color:#c8d6e5;padding:1px 5px;border-radius:4px;display:inline-block;margin:1px;font-size:.92em}
+.mod-tags .mtag.atk{color:#ff8888;border:1px solid rgba(255,136,136,.3)}.mod-tags .mtag.def{color:#88aaff;border:1px solid rgba(136,170,255,.3)}
+.mod-tags .mtag.mov{color:#88dd88;border:1px solid rgba(136,221,136,.3)}.mod-tags .mtag.spt{color:#ffdd66;border:1px solid rgba(255,221,102,.3)}
+.mod-tags .mtag.dice{color:#e0c0ff;border:1px solid rgba(224,192,255,.3)}.mod-tags .mtag.spec{color:#ff9800;border:1px solid rgba(255,152,0,.3)}
+.mod-tags .mtag.neg{color:#ff6b6b;border:1px solid rgba(255,107,107,.3)}.mod-tags .mtag.misc{color:#a0c8e0;border:1px solid rgba(160,200,224,.2)}
+.empty-msg{color:#a0aec0;font-style:italic;font-size:.78em}
+.combat-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px}.combat-side{min-width:0}
+.side-header{text-align:center;padding:8px;border-radius:7px;margin-bottom:10px;font-weight:bold;font-size:1em}
+.side-header.side-mine{background:rgba(0,212,255,.15);color:#00d4ff;border:1px solid #00d4ff}
+.side-header.side-opp{background:rgba(255,107,107,.15);color:#ff6b6b;border:1px solid #ff6b6b}
+.side-controls{display:flex;gap:6px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+.squad-section{background:rgba(255,215,0,.05);border:1px solid rgba(255,215,0,.3);border-radius:6px;padding:8px;margin-bottom:6px}
+.nested-section{background:rgba(206,147,216,.05);border:1px solid rgba(206,147,216,.3);border-radius:6px;padding:8px;margin-top:8px}
+.nested-section .card-section-header{color:#ce93d8}
+.comp-card{background:linear-gradient(135deg,#1e3050 0%,#1a2840 100%);border:2px solid #2a4f6f;border-radius:8px;padding:10px;margin-bottom:8px}
+.comp-card:hover{border-color:#ff9800}
+.comp-card.comp-squad-member{border-left:4px solid #ffd700;opacity:.9}
+.comp-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap}
+.comp-title{font-weight:bold;color:#ff9800;font-size:.9em}
+.comp-manu-bar{display:flex;gap:4px;flex-wrap:wrap;font-size:.72em;margin-bottom:4px}
+.comp-manu-tag{background:#2a3f5f;color:#ff9800;padding:1px 5px;border-radius:4px;border:1px solid rgba(255,152,0,.3)}
+.comp-manu-cost{color:#ffd700;font-weight:bold}
+.comp-mod-section{background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.2);border-radius:5px;padding:6px;margin:4px 0}
+@media(max-width:1100px){.sim-body{grid-template-columns:1fr}.combat-layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="container">
+<!-- ═══ LOBBY ═══ -->
+<div id="lobbyScreen" class="lobby">
+  <div class="lobby-title">MBM Combat Tracker</div>
+  <div class="lobby-sub">Synced PvP combat tracking — load teams, track state, full transparency</div>
+  <div class="lobby-box">
+    <label>Your Name</label>
+    <input id="playerNameInput" type="text" placeholder="Player name" maxlength="30"/>
+    <label style="margin-top:4px">Game Data (optional, for effects)</label>
+    <div style="display:flex;gap:6px;margin-bottom:8px"><button class="small-btn" onclick="$('loadGDLobby').click()" style="flex:1;justify-content:center">Load Game Data</button><input accept=".json" id="loadGDLobby" onchange="loadGameData(event)" style="display:none" type="file"/></div>
+    <div id="gdStatusLobby" class="game-data-hint">No game data loaded</div>
+    <hr style="border-color:#2a3f5f;margin:14px 0"/>
+    <button class="lobby-btn accent-btn" onclick="createRoom()">Create Room</button>
+    <div class="lobby-divider">— or join an existing room —</div>
+    <div class="lobby-row"><input id="roomCodeInput" type="text" placeholder="Room code" maxlength="8" style="text-transform:uppercase;letter-spacing:2px;font-family:monospace"/><button onclick="joinRoom()">Join</button></div>
+  </div>
+</div>
+<!-- ═══ COMBAT ═══ -->
+<div id="combatScreen" class="hidden">
+  <div class="toolbar">
+    <div class="toolbar-left"><span class="toolbar-title">MBM Combat</span><span class="toolbar-code" id="toolbarCode"></span></div>
+    <div class="toolbar-right"><span id="toolbarNames" style="color:#a0aec0;font-size:.85em"></span><button class="small-btn" onclick="$('loadGDCombat').click()">Game Data</button><input accept=".json" id="loadGDCombat" onchange="loadGameData(event)" style="display:none" type="file"/><span id="gdStatusCombat" class="game-data-hint" style="margin:0"></span></div>
+  </div>
+  <div class="combat-layout">
+    <div class="combat-side">
+      <div class="side-header side-mine" id="sideHeaderMine">Your Team</div>
+      <div class="side-controls"><button class="small-btn accent-btn" onclick="$('loadMyTeamInput').click()">Load My Team</button><input accept=".json" id="loadMyTeamInput" onchange="loadMyTeam(event)" style="display:none" type="file"/></div>
+      <div id="costBarMine" class="cost-summary" style="font-size:.82em"></div>
+      <div id="listMine"><p class="empty-msg" style="text-align:center;padding:20px">Load your team JSON to begin</p></div>
+    </div>
+    <div class="combat-side">
+      <div class="side-header side-opp" id="sideHeaderOpp">Opponent</div>
+      <div id="costBarOpp" class="cost-summary" style="font-size:.82em"></div>
+      <div id="listOpp"><p class="empty-msg" style="text-align:center;padding:20px">Waiting for opponent's team...</p></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════
+   FIREBASE CONFIG — REPLACE WITH YOUR OWN
+   ═══════════════════════════════════════════
+   1. Go to https://console.firebase.google.com
+   2. Create a project (free tier is fine)
+   3. Add a "Web app"
+   4. In Realtime Database, create one and set
+      rules to: { "rules": { ".read": true, ".write": true } }
+      (open rules are fine for playtesting)
+   5. Copy your config object below
+*/
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBMohyRF7qMCd2ghAPrUd2pokWWJVOx_8k",
+  authDomain: "mbm-combat-tracker.firebaseapp.com",
+  databaseURL: "https://mbm-combat-tracker-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "mbm-combat-tracker",
+  storageBucket: "mbm-combat-tracker.firebasestorage.app",
+  messagingSenderId: "922500115578",
+  appId: "1:922500115578:web:d7a20e36193bd747df1fc3"
+};
+
+let db = null;
+try { firebase.initializeApp(FIREBASE_CONFIG); db = firebase.database(); } catch(e) { console.warn('Firebase init failed:',e.message); }
+
+/* ═══ GLOBALS ═══ */
+const $=id=>document.getElementById(id);
+const DICE_SIZES=[4,6,8,10,12,20],SIZE_ORDER={'Small':1,'Medium':2,'Large':3,'Colossal':4};
+const TAG_EXCLUSIONS={'[Precision]':['[Twin-Linked]','[Repeat Fire]','[Scatter]'],'[Repeat Fire]':['[Precision]'],'[Twin-Linked]':['[Precision]'],'[Scatter]':['[Precision]']};
+const SPECIAL_MODULE_NOTES=new Set(['Sovereign Mantle','Heavy Weapon Module']);
+const TALENT_TARGETS={
+  'Ace:1':{filter:(m)=>!isAttachment(m)&&/\[Charge\s+\d+\]/i.test(m.tags||''),apply:(t,m,fx)=>{const mfx=eMF(fx,m.id);const cm=(m.tags||'').match(/\[Charge\s+(\d+)\]/i);if(cm){const c=parseInt(cm[1]);mfx.removedTags.push(cm[0]);mfx.grantedTags.push(`[Charge ${c+3}]`);mfx.notes.push(`Ace:Well-Supplied → [Charge ${c}] → [Charge ${c+3}]`)}}},
+  'Grease Monkey:2':{filter:(m)=>!isAttachment(m),apply:(t,m,fx)=>{const mfx=eMF(fx,m.id);mfx.grantedTags.push('[Free]');mfx.notes.push('Grease Monkey:Tune-Up → [Free]')}},
+  'Suppressor:2':{filter:(m)=>!isAttachment(m)&&hasTag(m.tags,'[Attack]'),apply:(t,m,fx)=>{const mfx=eMF(fx,m.id);mfx.grantedTags.push('[Twin-Linked]');mfx.notes.push('Suppressor:Lockdown → +[Twin-Linked]')}},
+  'Psyker:1':{filter:(m)=>!isAttachment(m),apply:(t,m,fx)=>{const mfx=eMF(fx,m.id);mfx.diceSizeStep+=1;mfx.notes.push('Psyker:Empower → +1 dice step')}}
+};
+const OPP_ID_OFFSET=500000;
+var gameData={producers:{},pilot_classes:{},pilot_personalities:[]};
+let teamA=[],teamB=[],nextId=1;
+let roomRef=null,mySide=null,myName='',oppName='';
+
+/* ═══ ROOM MANAGEMENT ═══ */
+function generateCode(){const c='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let r='';for(let i=0;i<5;i++)r+=c[Math.floor(Math.random()*c.length)];return r}
+function showScreen(id){['lobbyScreen','combatScreen'].forEach(s=>$(s).classList.toggle('hidden',s!==id))}
+
+function createRoom(){
+  if(!db){alert('Firebase not configured. See the config section in the source code.');return}
+  myName=$('playerNameInput').value.trim()||'Player 1';mySide='a';
+  const code=generateCode();
+  roomRef=db.ref('rooms/'+code);
+  roomRef.set({sideA:{name:myName,team:null},sideB:{name:'',team:null},created:Date.now()});
+  roomRef.onDisconnect().remove();
+  $('toolbarCode').textContent=code;$('sideHeaderMine').textContent='You — '+myName;
+  $('toolbarNames').textContent=myName+' vs ...';
+  showScreen('combatScreen');
+  /* Listen for opponent joining */
+  roomRef.child('sideB/name').on('value',snap=>{const n=snap.val();if(n){oppName=n;$('sideHeaderOpp').textContent='Opponent — '+oppName;$('toolbarNames').textContent=myName+' vs '+oppName}});
+  listenForOpponent();
+}
+
+function joinRoom(){
+  if(!db){alert('Firebase not configured.');return}
+  myName=$('playerNameInput').value.trim()||'Player 2';mySide='b';
+  const code=($('roomCodeInput').value||'').toUpperCase().trim();
+  if(!code){alert('Enter a room code.');return}
+  roomRef=db.ref('rooms/'+code);
+  /* Check room exists */
+  roomRef.child('sideA/name').once('value',snap=>{
+    if(!snap.val()){alert('Room not found.');roomRef=null;mySide=null;return}
+    oppName=snap.val();
+    roomRef.child('sideB/name').set(myName);
+    $('toolbarCode').textContent=code;$('sideHeaderMine').textContent='You — '+myName;$('sideHeaderOpp').textContent='Opponent — '+oppName;
+    $('toolbarNames').textContent=myName+' vs '+oppName;
+    showScreen('combatScreen');
+    listenForOpponent();
+  });
+}
+
+function syncMyTeam(){
+  if(!roomRef||!mySide)return;
+  const key=mySide==='a'?'sideA':'sideB';
+  const team=mySide==='a'?teamA:teamB;
+  roomRef.child(key+'/team').set(JSON.stringify(team));
+}
+
+function listenForOpponent(){
+  const oppKey=mySide==='a'?'sideB':'sideA';
+  roomRef.child(oppKey+'/team').on('value',snap=>{
+    const data=snap.val();
+    if(!data){if(mySide==='a')teamB=[];else teamA=[];render();return}
+    try{
+      const team=migrateTeam(JSON.parse(data));
+      team.forEach(s=>offsetIds(s,OPP_ID_OFFSET));
+      if(mySide==='a')teamB=team;else teamA=team;
+      updateNextId();render();
+    }catch(e){console.error('Parse opponent team:',e)}
+  });
+}
+
+/* Offset IDs to avoid collisions */
+function offsetIds(s,off){
+  s.id+=off;
+  (s.pilots||[]).forEach(p=>{p.id+=off;p.talents.forEach(t=>{if(t._targetModId)t._targetModId+=off})});
+  (s.components||[]).forEach(c=>{c.id+=off;if(c.pilot){c.pilot.id+=off;c.pilot.talents.forEach(t=>{if(t._targetModId)t._targetModId+=off})}if(c.squadLeaderCompId)c.squadLeaderCompId+=off});
+  (s.modules||[]).forEach(m=>{m.id+=off;if(m.attachedToId)m.attachedToId+=off;if(m._componentId)m._componentId+=off});
+  if(s.squadLeaderId)s.squadLeaderId+=off;
+  s.suppressedUnlicensed=(s.suppressedUnlicensed||[]).map(k=>{if(k.startsWith('mod:'))return'mod:'+(parseInt(k.substring(4))+off);if(k.startsWith('talent:')){const p=k.split(':');p[1]=String(parseInt(p[1])+off);return p.join(':')}return k});
+  if(s.nestedInner)offsetIds(s.nestedInner,off);
+}
+function updateNextId(){const ids=[];const sc=t=>t.forEach(s=>{ids.push(s.id);(s.pilots||[]).forEach(p=>ids.push(p.id));(s.components||[]).forEach(c=>{ids.push(c.id);if(c.pilot)ids.push(c.pilot.id)});(s.modules||[]).forEach(m=>ids.push(m.id));if(s.nestedInner)sc([s.nestedInner])});sc(teamA);sc(teamB);nextId=Math.max(nextId,...ids,0)+1}
+
+/* ═══ MY/OPP HELPERS ═══ */
+function myTeam(){return mySide==='a'?teamA:teamB}
+function oppTeamArr(){return mySide==='a'?teamB:teamA}
+function isMyTeam(t){return t===(mySide==='a'?teamA:teamB)}
+
+/* ═══ UTILITIES ═══ */
+function generateId(){return nextId++}
+function parseSize(ts){if(!ts)return null;const m=ts.match(/\((Small|Medium|Large|Colossal)\)/i);return m?m[1]:null}
+function sizeRank(s){return SIZE_ORDER[s]||0}
+function sizeTagClass(s){return s?'size-'+s.toLowerCase():''}
+function hasTag(ts,t){if(!ts)return false;const tl=ts.toLowerCase(),sl=t.toLowerCase();if(tl.includes(sl))return true;const inner=sl.slice(1,-1),esc=inner.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('\\['+esc+'\\s+\\d[^\\]]*\\]','i').test(ts)}
+function hasFrameTag(s,t){return hasTag(s.frameTags,t)}
+function stepDiceSize(sz,st){const i=DICE_SIZES.indexOf(sz);return i===-1?sz:DICE_SIZES[Math.max(0,Math.min(DICE_SIZES.length-1,i+st))]}
+function colorizeTags(ts){if(!ts)return'';const tags=ts.match(/\[[^\]]+\]/g);if(!tags)return ts;return tags.map(t=>{let c='misc';if(/\[attack\]|\[cqc\]|\[direct fire\]|\[indirect fire\]|\[ray\]|\[sidearm\]/i.test(t))c='atk';else if(/\[defend\]|\[defense\]|\[armor\]|\[blue /i.test(t))c='def';else if(/\[move\]|\[boost\]|\[green /i.test(t))c='mov';else if(/\[spot\]|\[yellow /i.test(t))c='spt';else if(/\[\d*d\d+|\[red |\[white |\[black /i.test(t))c='dice';else if(/\[unreliable\]|\[slow\]|\[exposed\]|\[loading|\[stationary\]|\[superheavy\]|\[unlicensed\]/i.test(t))c='neg';else if(/\[overkill\]|\[precision\]|\[twin-linked\]|\[repeat fire\]|\[scatter\]|\[goad\]|\[ordnance\]|\[reactive\]|\[banner\]|\[unique\]|\[complex\]|\[charge|\[multitarget|\[special move|\[spellcraft|\[max proc\]|\[free\]|\[bits\]|\[satellitar\]|\[transmute/i.test(t))c='spec';return`<span class="mtag ${c}">${t}</span>`}).join(' ')}
+function getStorageCapacity(s){const m=(s.frameTags||'').match(/\[Storage\s+(\d+)\]/i);return m?parseInt(m[1]):0}
+function isAttachment(m){return!!(m.tags&&/\[Attach\s+to\s/i.test(m.tags))}
+function getEffModTags(mod,all){let t=mod.tags||'';if(all)all.filter(m=>m.attachedToId===mod.id).forEach(a=>{if(a.tags)t+=' '+a.tags});return t}
+function getTagExcl(ts){if(!ts)return[];const v=[];for(const[t,bl]of Object.entries(TAG_EXCLUSIONS)){if(hasTag(ts,t))for(const b of bl){if(hasTag(ts,b))v.push({tag:b,blocked_by:t})}}return v}
+function parseProfileString(s){if(typeof s==='object'&&s!==null)return s;const dice=[];const re=/\[(White|Black|Red|Blue|Green|Yellow)\s+(\d+)d(\d+)\]/gi;let m;while((m=re.exec(s))!==null)dice.push({color:m[1],count:parseInt(m[2]),size:parseInt(m[3])});const lm=s.match(/^([^[]*)/);const label=lm?lm[1].trim():'';return{label:label||s,dice,raw:s}}
+function profileToString(p){if(typeof p==='string')return p;const d=p.dice.map(d=>`[${d.color} ${d.count}d${d.size}]`).join(' ');return p.label&&p.label!==p.raw?`${p.label}: ${d}`:d||p.raw||p.label}
+function profileDiceHTML(p){if(typeof p==='string')return`<span class="profile-dice">${p}</span>`;let h='<span class="profile-dice">';if(p.label&&p.label!==p.raw&&!p.dice.length)h+=p.label;else{if(p.label&&p.label!==p.raw)h+=p.label+': ';h+=p.dice.map(d=>{const st=d.originalSize!==undefined;const i=`[${d.color} ${d.count}d${d.size}]`;return st?`<span class="pd-stepped">${i}</span><span class="pd-orig">d${d.originalSize}</span>`:i}).join(' ')}return h+'</span>'}
+
+/* ═══ GAME HELPERS ═══ */
+function getAllPilots(s){return s.type==='regular'?(s.pilots||[]):(s.components||[]).filter(c=>c.pilot).map(c=>c.pilot)}
+function isPilotBrave(p){return p&&(p.personality_id==='Brave'||p.talents.some(t=>t.class_name==='Fighter'&&t.talent_index===2))}
+function hasBravePilot(s){return getAllPilots(s).some(isPilotBrave)}
+function lkFrame(s){const n=s.type==='combined'?s.combinedProfile:s.frame;if(!n)return null;for(const[,pd]of Object.entries(gameData.producers||{}))for(const sec of[pd.frames,pd.combined_profiles]){if(!sec)continue;for(const items of Object.values(sec)){const f=items.find(f=>f.name===n);if(f)return f}}return null}
+function lkMod(n){if(!n)return null;for(const[,pd]of Object.entries(gameData.producers||{})){if(!pd.equipment)continue;for(const items of Object.values(pd.equipment)){const f=items.find(e=>e.name===n);if(f)return f}}return null}
+function lkTalent(cn,ti){return gameData.pilot_classes?.[cn]?.talents?.find(t=>t.index===ti)||null}
+function getFrameManu(s){const n=s.type==='combined'?s.combinedProfile:s.frame;if(!n)return null;for(const[m,pd]of Object.entries(gameData.producers||{}))for(const sec of[pd.frames,pd.combined_profiles]){if(!sec)continue;for(const items of Object.values(sec))if(items.some(f=>f.name===n))return m}return null}
+function getModManu(n){if(!n)return null;for(const[m,pd]of Object.entries(gameData.producers||{})){if(!pd.equipment)continue;for(const items of Object.values(pd.equipment))if(items.some(e=>e.name===n))return m}return null}
+function getEffManus(sim){
+  if(sim.squadLeaderId){const t=getTeamFor(sim.id);const l=t.find(s=>s.id===sim.squadLeaderId);if(l)return l.manufacturers}
+  if(sim.type==='combined'&&sim.components?.length){const u={};sim.components.forEach(c=>{const em=c.squadLeaderCompId?sim.components.find(x=>x.id===c.squadLeaderCompId)?.manufacturers||c.manufacturers:c.manufacturers;Object.entries(em||{}).forEach(([m,l])=>{if(!u[m]||u[m]<l)u[m]=l})});return u}
+  return sim.manufacturers
+}
+function getManuRP(sim){
+  if(sim.type==='combined'&&sim.components?.length){const isCSM=c=>{if(!c.squadLeaderCompId)return false;const l=sim.components.find(x=>x.id===c.squadLeaderCompId);return l&&(l.frameTags||'').match(/\[Squad Leader/i)};return sim.components.reduce((t,c)=>isCSM(c)?t:t+Object.values(c.manufacturers||{}).reduce((a,l)=>a+l,0),0)}
+  return Object.values(sim.manufacturers||{}).reduce((a,l)=>a+l,0)
+}
+function getFrameMeta(s){const fn=s.type==='combined'?s.combinedProfile:s.frame;if(!fn)return{};let meta=null;Object.entries(getEffManus(s)||{}).forEach(([m])=>{const pd=gameData.producers?.[m];if(!pd)return;[pd.frames,pd.combined_profiles].forEach(sec=>{if(!sec)return;Object.values(sec).forEach(arr=>arr.forEach(f=>{if(f.name===fn&&f.meta)meta=f.meta}))})});return meta||{}}
+function getSquadCap(s){const fx=computeEffects(s);const t=getEffFT(s,fx);const m=t.match(/\[Squad Leader\s*(\d*)\]/i);return m?(m[1]?parseInt(m[1]):1):0}
+function getTeamFor(sid){if(teamA.some(s=>s.id===sid||s.nestedInner?.id===sid))return teamA;if(teamB.some(s=>s.id===sid||s.nestedInner?.id===sid))return teamB;return[]}
+function isSquadMem(s,t){if(!s.squadLeaderId)return false;return t.some(x=>x.id===s.squadLeaderId&&getSquadCap(x)>0)}
+function getSquadMems(lid,t){return t.filter(s=>s.squadLeaderId===lid)}
+
+/* ═══ EFFECTS ENGINE ═══ */
+function evalCond(cond,ctx){if(!cond||cond.type==='always')return true;const s=ctx.sim;switch(cond.type){case'pilot_brave':return hasBravePilot(s);case'pilot_not_brave':return!hasBravePilot(s);case'on_combined':return s.type==='combined'||hasTag(s.frameTags,'[Combined]');case'not_combined':return s.type!=='combined'&&!hasTag(s.frameTags,'[Combined]');case'has_frame_tag':return hasTag(s.frameTags,cond.tag);case'lacks_frame_tag':return!hasTag(s.frameTags,cond.tag);case'has_module_tag':return(s.modules||[]).some(m=>!isAttachment(m)&&hasTag(m.tags,cond.tag));case'no_modules_with_tag':return!(s.modules||[]).some(m=>!isAttachment(m)&&hasTag(m.tags,cond.tag));case'module_count_gte':return(s.modules||[]).filter(m=>!isAttachment(m)&&hasTag(m.tags,cond.tag)).length>=cond.count;case'size_equals':return s.size===cond.value;case'size_lte':return sizeRank(s.size)<=sizeRank(cond.value);case'copy_count_gte':return(s.modules||[]).filter(m=>m.name===(cond.module_name||ctx.currentModule?.name)).length>=cond.count;case'first_instance':return ctx.currentModule&&(s.modules||[]).filter(m=>m.name===ctx.currentModule.name)[0]?.id===ctx.currentModule.id;case'pilot_has_class':return ctx.allPilots.some(p=>p.talents.some(t=>t.class_name===cond.class_name));case'frame_manufacturer':return ctx.frameManu===cond.manufacturer;case'module_manufacturer':return ctx.currentModule&&(getModManu(ctx.currentModule.name)===cond.manufacturer||ctx.currentModule.manufacturer===cond.manufacturer);case'pilot_count_gte':return ctx.allPilots.length>=cond.count;case'has_ai_pilot':return ctx.allPilots.some(p=>p.is_ai);case'no_ai_pilot':return!ctx.allPilots.some(p=>p.is_ai);case'and':return(cond.conditions||[]).every(c=>evalCond(c,ctx));case'or':return(cond.conditions||[]).some(c=>evalCond(c,ctx));case'not':return!evalCond(cond.condition,ctx);default:return false}}
+function mkFx(){return{capacityMod:0,capacityNotes:[],skipLogistics:false,skipLogisticsReason:null,frameTagMods:{granted:[],removed:[],notes:[]},modules:{},virtualModules:[],pilotProfiles:{},notes:[]}}
+function eMF(fx,id){if(!fx.modules[id])fx.modules[id]={grantedTags:[],removedTags:[],grantedDice:[],diceSizeStep:0,notes:[]};return fx.modules[id]}
+function ePF(fx,pid){if(!fx.pilotProfiles[pid])fx.pilotProfiles[pid]={granted:[],notes:[],diceMods:[]};return fx.pilotProfiles[pid]}
+function resolveTargets(target,ctx){if(!target||target==='self')return ctx.currentModule?[ctx.currentModule]:[];if(target==='all_modules')return(ctx.sim.modules||[]).filter(m=>!isAttachment(m));if(target==='simulacrum')return['__sim__'];if(target.startsWith('modules_with_tag:'))return(ctx.sim.modules||[]).filter(m=>!isAttachment(m)&&hasTag(m.tags,target.substring(17)));if(target.startsWith('first_module_with_tag:')){const f=(ctx.sim.modules||[]).find(m=>!isAttachment(m)&&hasTag(m.tags,target.substring(22)));return f?[f]:[]}return[]}
+function applyFx(e,fx,ctx){const src=e.source_label||'effect';switch(e.type){case'grant_tags':{for(const t of resolveTargets(e.target,ctx))if(t==='__sim__'){fx.frameTagMods.granted.push(...(e.tags||[]));fx.frameTagMods.notes.push(src+': +'+e.tags.join(' '))}else{const mfx=eMF(fx,t.id);mfx.grantedTags.push(...(e.tags||[]));mfx.notes.push(src+': +'+e.tags.join(' '))}break}case'remove_tags':{for(const t of resolveTargets(e.target,ctx))if(t==='__sim__'){fx.frameTagMods.removed.push(...(e.tags||[]));fx.frameTagMods.notes.push(src+': -'+e.tags.join(' '))}else{const mfx=eMF(fx,t.id);mfx.removedTags.push(...(e.tags||[]));mfx.notes.push(src+': -'+e.tags.join(' '))}break}case'modify_dice_size':{for(const t of resolveTargets(e.target,ctx))if(t!=='__sim__'){const mfx=eMF(fx,t.id);mfx.diceSizeStep+=(e.step||0);mfx.notes.push(src+`: dice ${e.step>0?'+':''}${e.step} step`)}break}case'grant_dice':{for(const t of resolveTargets(e.target,ctx))if(t!=='__sim__'){const mfx=eMF(fx,t.id);mfx.grantedDice.push(...(e.dice||[]));mfx.notes.push(src+': +'+e.dice.map(d=>`[${d.color||'Red'} ${d.count||1}d${d.size}]`).join(' '))}break}case'grant_capacity':{fx.capacityMod+=(e.value||0);fx.capacityNotes.push(src+': +'+(e.value||0));break}case'extra_capacity_cost':{fx.capacityMod-=(e.value||0);fx.capacityNotes.push(src+': -'+(e.value||0)+' slot');break}case'grant_frame_tag':{fx.frameTagMods.granted.push(...(e.tags||[]));fx.frameTagMods.notes.push(src+': +'+e.tags.join(' '));break}case'remove_frame_tag':{fx.frameTagMods.removed.push(...(e.tags||[]));fx.frameTagMods.notes.push(src+': -'+e.tags.join(' '));break}case'skip_logistics':{fx.skipLogistics=true;fx.skipLogisticsReason=src;break}case'grant_profile':{const pid=ctx.currentPilot?.id||'general';const pf=ePF(fx,pid);const pr=(e.profiles||[]).map(p=>parseProfileString(p));pf.granted.push(...pr);pf.notes.push(src+': '+pr.map(profileToString).join(', '));break}case'modify_profile_dice':{const pid=ctx.currentPilot?.id||'general';const pf=ePF(fx,pid);pf.diceMods.push({color:e.target_color||'all',step:e.step||0});pf.notes.push(src+`: ${e.target_color||'all'} dice ${e.step>0?'+':''}${e.step} step`);break}case'grant_module':{fx.virtualModules.push({name:e.module_name||'In-Built',tags:e.module_tags||'',source:src});break}case'note':{fx.notes.push(src+': '+(e.text||''));break}}}
+function computeEffects(sim){const fx=mkFx(),ap=getAllPilots(sim),fm=getFrameManu(sim),bc={sim,allPilots:ap,frameManu:fm,currentModule:null,currentPilot:null};const fd=lkFrame(sim);if(fd?.effects)for(const e of fd.effects)if(evalCond(e.condition,bc))applyFx({...e,source_label:e.source_label||(sim.frame||sim.combinedProfile)},fx,bc);
+for(const mod of(sim.modules||[])){const md=lkMod(mod.name);if(!md?.effects)continue;const mc={...bc,currentModule:mod};for(const e of md.effects){if(e.type==='note'&&SPECIAL_MODULE_NOTES.has(mod.name))continue;if(evalCond(e.condition,mc))applyFx({...e,source_label:e.source_label||mod.name},fx,mc)}
+if(mod.name==='Sovereign Mantle'&&mod.attachedToId){const pc=ap.length;if(pc>0){const ds=Math.min(stepDiceSize(10,Math.max(0,pc-1)),12);const pfx=eMF(fx,mod.attachedToId);pfx.grantedDice.push({color:'Blue',size:ds,count:pc});pfx.notes.push(`Sovereign Mantle: +[Blue ${pc}d${ds}]`)}}
+if(mod.name==='Heavy Weapon Module'){for(const am of(sim.modules||[]))if(am.id!==mod.id&&!isAttachment(am)&&hasTag(am.tags,'[Attack]'))eMF(fx,am.id).notes.push('Heavy Weapon Module: +1 red die (choose size)')}}
+for(const pilot of ap){for(const talent of pilot.talents){const td=lkTalent(talent.class_name,talent.talent_index);
+if(td?.effects&&!(talent.class_name==='Suppressor'&&talent.talent_index===1)){const tc={...bc,currentPilot:pilot};for(const e of td.effects)if(evalCond(e.condition,tc))applyFx({...e,source_label:e.source_label||`${talent.class_name}:${td.name}`},fx,tc)}
+const tk=`${talent.class_name}:${talent.talent_index}`,cfg=TALENT_TARGETS[tk];if(cfg&&talent._targetModId){const tm=(sim.modules||[]).find(m=>m.id===talent._targetModId);if(tm&&cfg.filter(tm,sim))cfg.apply(talent,tm,fx,sim)}
+if(talent.class_name==='Slayer'&&talent.talent_index===2){const ct=sim.frameTags+(fx.frameTagMods.granted.length?' '+fx.frameTagMods.granted.join(' '):'');const sm=ct.match(/\[Squad Leader\s*(\d*)\]/i);if(sm){const cur=sm[1]?parseInt(sm[1]):1;fx.frameTagMods.removed.push(sm[0]);fx.frameTagMods.granted.push(`[Squad Leader ${cur+1}]`);fx.frameTagMods.notes.push(`Slayer:Retinue → [Squad Leader ${cur+1}]`)}else{fx.frameTagMods.granted.push('[Squad Leader 1]');fx.frameTagMods.notes.push('Slayer:Retinue: +[Squad Leader 1]')}}
+if(talent.class_name==='Fighter'&&talent.talent_index===3&&(sim.type==='combined'||hasTag(sim.frameTags,'[Combined]'))){for(const mod of(sim.modules||[])){const mfx=eMF(fx,mod.id);const at=(mod.tags||'')+(mfx.grantedTags.length?' '+mfx.grantedTags.join(' '):'');const spm=at.match(/\[Special Move\s+(\d+)\]/gi);if(spm)spm.forEach(tag=>{const vm=tag.match(/\[Special Move\s+(\d+)\]/i);if(vm){const v=parseInt(vm[1]);mfx.removedTags.push(tag);mfx.grantedTags.push(`[Special Move ${v*2}]`);mfx.notes.push(`Fighter:GGG: [Special Move ${v}] → [Special Move ${v*2}]`)}})}}
+if(talent.class_name==='Apostle'&&talent.talent_index===3){const des=(sim.modules||[]).filter(m=>m.isDestroyed).length;if(des>0)fx.notes.push(`Apostle:Hatred: ${des} destroyed → +${des}d6 Black Dice`);if(des>=3){for(const mod of(sim.modules||[])){if(!isAttachment(mod)&&hasTag(mod.tags,'[Attack]')){const mfx=eMF(fx,mod.id);if(!hasTag(mod.tags,'[Twin-Linked]')&&!mfx.grantedTags.includes('[Twin-Linked]')){const excl=TAG_EXCLUSIONS['[Twin-Linked]']||[];const ct=(mod.tags||'')+' '+mfx.grantedTags.join(' ');if(!excl.some(e=>hasTag(ct,e))){mfx.grantedTags.push('[Twin-Linked]');mfx.notes.push('Apostle:Hatred: +[Twin-Linked]')}}}}}}
+}}return fx}
+function getModEffTags(mod,all,fx){let tags=getEffModTags(mod,all);const mfx=fx?.modules?.[mod.id];if(mfx){for(const t of mfx.grantedTags){let bl=false;for(const[ex,by]of Object.entries(TAG_EXCLUSIONS))if(hasTag(tags,ex)&&by.includes(t)){bl=true;break}if(!bl&&!hasTag(tags,t))tags+=' '+t}for(const t of mfx.removedTags)tags=tags.replace(new RegExp(t.replace(/[[\]]/g,'\\$&'),'gi'),'')}return tags.replace(/\s+/g,' ').trim()}
+function getEffFT(s,fx){let t=s.frameTags||'';if(fx){for(const g of fx.frameTagMods.granted)if(!hasTag(t,g))t+=' '+g;for(const r of fx.frameTagMods.removed)t=t.replace(new RegExp(r.replace(/[[\]]/g,'\\$&'),'gi'),'')}return t.replace(/\s+/g,' ').trim()}
+function getEffCap(s,fx){return Math.max(0,(s.capacity||0)+(fx?.capacityMod||0)+getStorageCapacity(s))}
+function getUsedSlots(s,fx){return(s.modules||[]).filter(m=>{if(isAttachment(m))return false;const et=fx?getModEffTags(m,s.modules,fx):(m.tags||'');return!hasTag(et,'[Free]')&&!hasTag(et,'[Attach]')}).length}
+function getLogCount(team){let c=0;team.forEach(s=>{if(isSquadMem(s,team))return;if(s.type==='combined'&&s.components?.length){s.components.forEach(comp=>{const isCSM=comp.squadLeaderCompId&&s.components.find(x=>x.id===comp.squadLeaderCompId&&(x.frameTags||'').match(/\[Squad Leader/i));if(!isCSM){const fx=computeEffects(s);if(!fx.skipLogistics)c++}})}else{const fx=computeEffects(s);if(!fx.skipLogistics)c++}});return c}
+function getLogPen(c){if(c>=20)return 22;if(c>=18)return 18;if(c>=16)return 16;if(c>=14)return 8;if(c>=12)return 4;if(c>=10)return 2;if(c>=8)return 1;return 0}
+function countUnlic(s,fx){let c=((s.frameTags||'').match(/\[Unlicensed\]/gi)||[]).length;if(fx){c+=fx.frameTagMods.granted.filter(t=>t.toLowerCase()==='[unlicensed]').length;c-=fx.frameTagMods.removed.filter(t=>t.toLowerCase()==='[unlicensed]').length}(s.modules||[]).forEach(m=>{c+=(m.tags?.match(/\[Unlicensed\]/gi)||[]).length;const mfx=fx?.modules?.[m.id];if(mfx){c+=mfx.grantedTags.filter(t=>t.toLowerCase()==='[unlicensed]').length;c-=mfx.removedTags.filter(t=>t.toLowerCase()==='[unlicensed]').length}});getAllPilots(s).forEach(p=>p.talents.forEach(t=>{const td=lkTalent(t.class_name,t.talent_index);if(td?.tags)c+=(td.tags.match(/\[Unlicensed\]/gi)||[]).length}));c-=(s.suppressedUnlicensed||[]).length;return Math.max(0,c)}
+function countTeamUnlic(t){let tot=0;t.forEach(s=>{tot+=countUnlic(s,computeEffects(s));if(s.nestedInner)tot+=countUnlic(s.nestedInner,computeEffects(s.nestedInner))});return tot}
+function findSim(id){const first=mySide==='a'?teamA:teamB,second=mySide==='a'?teamB:teamA;const sr=l=>{for(const s of l){if(s.id===id)return s;if(s.nestedInner){if(s.nestedInner.id===id)return s.nestedInner;if(s.nestedInner.nestedInner?.id===id)return s.nestedInner.nestedInner}}return null};return sr(first)||sr(second)||null}
+function getSuppSlots(s){let c=0;getAllPilots(s).forEach(p=>p.talents.forEach(t=>{if(t.class_name==='Suppressor'&&t.talent_index===1)c++}));return c*4}
+function getUnlicItems(s){const items=[];if(hasTag(s.frameTags,'[Unlicensed]'))items.push({key:'frame',label:`Frame: ${s.frame||s.combinedProfile||'?'}`});(s.modules||[]).forEach(m=>{if(hasTag(m.tags,'[Unlicensed]'))items.push({key:'mod:'+m.id,label:`Module: ${m.name}`})});getAllPilots(s).forEach(p=>p.talents.forEach((t,ti)=>{const td=lkTalent(t.class_name,t.talent_index);if(td?.tags&&hasTag(td.tags,'[Unlicensed]'))items.push({key:`talent:${p.id}:${ti}:${t.class_name}:${t.talent_index}`,label:`Talent: ${t.class_name}:${td.name}`})}));return items}
+
+/* ═══ COMBAT MUTATIONS (owner-only, sync after) ═══ */
+function toggleModState(sid,mid,type){const s=findSim(sid);if(!s)return;const m=s.modules.find(x=>x.id===mid);if(!m)return;if(type==='destroy'){m.isDestroyed=!m.isDestroyed;if(m.isDestroyed){m.isDisabled=false;m.isExhausted=false}}else if(type==='disable'){if(!m.isDestroyed)m.isDisabled=!m.isDisabled}else if(type==='exhaust'){if(!m.isDestroyed)m.isExhausted=!m.isExhausted}syncMyTeam();render()}
+function restoreAll(sid){const s=findSim(sid);if(s)(s.modules||[]).forEach(m=>{m.isExhausted=false});syncMyTeam();render()}
+function resetRound(sid){const s=findSim(sid);if(!s)return;s.tempArmor=0;(s.modules||[]).forEach(m=>{if(!m.isDestroyed)m.isExhausted=false;if(m.unreliableAdded){m.tags=(m.tags||'').replace(/\s?\[Unreliable\]/i,'');m.unreliableAdded=false}});s.whiteDice=[];s.blackDice=[];syncMyTeam();render()}
+function addTA(sid){const s=findSim(sid);if(s){s.tempArmor=(s.tempArmor||0)+1;syncMyTeam();render()}}
+function remTA(sid){const s=findSim(sid);if(s){s.tempArmor=Math.max(0,(s.tempArmor||0)-1);syncMyTeam();render()}}
+function updStat(rid,k,d){const s=findSim(rid);if(s){s[k]=Math.max(0,(s[k]||0)+d);syncMyTeam();render()}}
+function setStat(rid,k,v){const s=findSim(rid);if(s){s[k]=Math.max(0,parseInt(v)||0);syncMyTeam();render()}}
+function togMin(rid){const s=findSim(rid);if(s){s.isMinimized=!s.isMinimized;render()}} /* minimize is local-only */
+function togSupp(sid,key){const s=findSim(sid);if(!s)return;if(!s.suppressedUnlicensed)s.suppressedUnlicensed=[];const i=s.suppressedUnlicensed.indexOf(key);if(i>=0)s.suppressedUnlicensed.splice(i,1);else{if(s.suppressedUnlicensed.length>=getSuppSlots(s))return;s.suppressedUnlicensed.push(key)}syncMyTeam();render()}
+
+/* ═══ DICE ═══ */
+function addDie(rid,pool){const s=findSim(rid);if(!s)return;const sz=parseInt($(`ds_${pool}_${rid}`).value),v=parseInt($(`dv_${pool}_${rid}`).value);if(!sz||isNaN(v)||v<1)return;s[pool].push({size:sz,value:Math.min(v,sz)});syncMyTeam();render()}
+function editDie(rid,pool,i){const s=findSim(rid);if(!s?.[pool]?.[i])return;const d=s[pool][i],v=prompt(`d${d.size} value (1-${d.size}):`,d.value);if(v===null)return;const n=parseInt(v);if(!isNaN(n)&&n>=1&&n<=d.size){d.value=n;syncMyTeam();render()}}
+function rmDie(rid,pool,i){const s=findSim(rid);if(s){s[pool].splice(i,1);syncMyTeam();render()}}
+function clrDice(rid,pool){const s=findSim(rid);if(s){s[pool]=[];syncMyTeam();render()}}
+
+/* ═══ RENDERING ═══ */
+function dieHTML(d,rid,pool,i,css,own){return own?`<div class="die-face interactive ${css}" onclick="editDie(${rid},'${pool}',${i})" oncontextmenu="event.preventDefault();rmDie(${rid},'${pool}',${i})">${d.value}<span class="die-size">d${d.size}</span></div>`:`<div class="die-face ${css}">${d.value}<span class="die-size">d${d.size}</span></div>`}
+function diceHTML(rid,pool,label,css,own){const s=findSim(rid);if(!s)return'';const d=s[pool]||[];const tot=d.reduce((a,x)=>a+x.value,0);let h=`<div class="dice-pool-row"><div class="dice-pool-header"><span class="dice-pool-label ${css}">${label}(${d.length}${d.length?','+tot:''})</span>`;if(own)h+=`<div class="dice-controls"><select id="ds_${pool}_${rid}">${DICE_SIZES.map(x=>`<option value="${x}">d${x}</option>`).join('')}</select><input type="number" id="dv_${pool}_${rid}" min="1" value="1" style="width:34px"/><button class="small-btn accent-btn" onclick="addDie(${rid},'${pool}')">Add</button><button class="small-btn" onclick="clrDice(${rid},'${pool}')">Clr</button></div>`;h+=`</div>${d.length?`<div class="dice-tray">${d.map((x,i)=>dieHTML(x,rid,pool,i,css==='white'?'white-die':'black-die',own)).join('')}</div>`:''}</div>`;return h}
+
+function badges(m){let b='';if(m.isDestroyed)b+='<span class="mod-state-badge destroyed">DESTROYED</span>';else if(m.isDisabled)b+='<span class="mod-state-badge disabled">DISABLED</span>';if(m.isExhausted&&!m.isDestroyed)b+='<span class="mod-state-badge exhausted">EXHAUSTED</span>';return b}
+function modBtns(sid,m,own){if(!own)return'';if(m.isDestroyed)return`<div class="mod-state-bar"><button class="mod-state-btn restore" onclick="toggleModState(${sid},${m.id},'destroy')">Repair</button></div>`;return`<div class="mod-state-bar"><button class="mod-state-btn destroy" onclick="toggleModState(${sid},${m.id},'destroy')">Destroy</button><button class="mod-state-btn disable" onclick="toggleModState(${sid},${m.id},'disable')">${m.isDisabled?'Enable':'Disable'}</button><button class="mod-state-btn exhaust" onclick="toggleModState(${sid},${m.id},'exhaust')">${m.isExhausted?'Refresh':'Exhaust'}</button></div>`}
+
+function renderMods(sim,mods,fx,own){
+  let h='';const allMods=sim.modules||[];const std=mods.filter(m=>!isAttachment(m)),atts=mods.filter(m=>isAttachment(m));
+  std.forEach(m=>{const et=getModEffTags(m,allMods,fx);const free=hasTag(et,'[Free]');const sc=m.isDestroyed?' mod-destroyed':m.isDisabled?' mod-disabled':m.isExhausted?' mod-exhausted':'';const mfx=fx?.modules?.[m.id];const excl=getTagExcl(et);
+  h+=`<div class="item-card${sc}"><div class="item-header"><span class="item-name">${m.name}</span>${badges(m)}${free?'<span style="color:#00d4ff;font-size:.68em">(Free)</span>':''}${m.manufacturer?`<span style="color:#a0aec0;font-size:.68em">${m.manufacturer} R${m.requisition}</span>`:''}</div>`;
+  if(m.description)h+=`<div style="font-size:.75em;color:#a0aec0;margin-bottom:2px">${m.description}</div>`;
+  if(m.tags)h+=`<div class="mod-tags">${colorizeTags(m.tags)}</div>`;
+  if(mfx&&(mfx.grantedTags.length||mfx.removedTags.length||mfx.grantedDice.length||mfx.diceSizeStep)){h+='<div style="margin-top:2px">';mfx.grantedTags.forEach(t=>h+=`<span class="granted-tag">${t}</span> `);mfx.removedTags.forEach(t=>h+=`<span class="removed-tag">${t}</span> `);if(mfx.grantedDice.length)h+=mfx.grantedDice.map(d=>`<span class="granted-tag">+[${d.color||'Red'} ${d.count||1}d${d.size}]</span>`).join(' ');if(mfx.diceSizeStep)h+=`<span class="granted-tag">dice ${mfx.diceSizeStep>0?'+':''}${mfx.diceSizeStep} step</span>`;h+='</div>';if(mfx.notes.length)h+=`<div>${mfx.notes.map(n=>`<span class="fx-note">${n}</span>`).join(', ')}</div>`}
+  if(excl.length)h+=`<div style="margin-top:2px">${excl.map(v=>`<span class="blocked-tag">${v.tag} (blocked by ${v.blocked_by})</span>`).join(' ')}</div>`;
+  h+=modBtns(sim.id,m,own);
+  const ma=atts.filter(a=>a.attachedToId===m.id);if(ma.length){h+='<div class="attachment-indent">';ma.forEach(a=>{const asc=a.isDestroyed?' mod-destroyed':a.isDisabled?' mod-disabled':'';h+=`<div class="attachment-label">Attached</div><div class="item-card${asc}" style="background:#1e3355"><div class="item-header"><span class="item-name">${a.name}</span>${badges(a)}</div>${a.tags?`<div class="mod-tags">${colorizeTags(a.tags)}</div>`:''}${modBtns(sim.id,a,own)}</div>`});h+='</div>'}h+='</div>'});
+  atts.filter(a=>!a.attachedToId||!std.find(m=>m.id===a.attachedToId)).forEach(a=>{h+=`<div class="item-card" style="border-left:2px solid #ff5252"><div class="item-header"><span class="item-name">${a.name}</span><span style="color:#ff5252;font-size:.68em">Unattached</span></div>${a.tags?`<div class="mod-tags">${colorizeTags(a.tags)}</div>`:''}</div>`});
+  return h}
+
+function pilotHTML(p,sim){
+  const fx=computeEffects(sim);const pf=fx.pilotProfiles[p.id]||fx.pilotProfiles['general'];
+  let profiles=[];if(pf){profiles=pf.granted;if(pf.diceMods?.length)profiles=profiles.map(pr=>{const prof=typeof pr==='string'?parseProfileString(pr):{...pr,dice:pr.dice.map(d=>({...d}))};if(!prof.dice.length)return prof;prof.dice=prof.dice.map(d=>{let ns=d.size;for(const dm of pf.diceMods)if(dm.color==='all'||dm.color.toLowerCase()===d.color.toLowerCase())ns=stepDiceSize(ns,dm.step);return ns!==d.size?{...d,size:ns,originalSize:d.size}:d});return prof})}
+  const br=isPilotBrave(p)?'<span style="color:#ffd700;font-size:.68em;font-weight:bold">BRAVE</span>':'';
+  let tH=p.talents.length?p.talents.map(t=>{const td=lkTalent(t.class_name,t.talent_index);const n=td?.name||`${t.class_name}#${t.talent_index}`;const desc=(td?.description||'').replace(/"/g,'&quot;');let extra='';if(t._targetModId){const tgt=(sim.modules||[]).find(m=>m.id===t._targetModId);if(tgt)extra=`<span style="color:#ffd700;font-size:.72em;margin-left:2px">→ ${tgt.name}</span>`}
+  return`<span class="talent-tag" title="${desc}">${t.class_name}:${n}${td?.ai?' <span class="ai-badge">AI</span>':''}${extra}</span>`}).join(''):'';
+  if(profiles.length)tH+=`<div style="margin-top:2px">${profiles.map(profileDiceHTML).join(' ')}</div>`;
+  return`<div class="item-card"><div class="item-header"><span class="item-name">${p.name}</span>${br}</div><div class="pilot-details">${p.is_ai?'<span class="pilot-tag" style="color:#ff6b6b">AI</span>':`<span class="pilot-tag">${p.personality_id||'?'}</span>`}<span class="pilot-tag">T:${p.talents.length}</span></div>${tH?`<div>${tH}</div>`:''}</div>`}
+
+function compsHTML(sim,fx,own){
+  if(!sim.components?.length)return'';
+  const us=getUsedSlots(sim,fx),ec=getEffCap(sim,fx);
+  let h=`<div style="padding:6px;background:#1a2b4a;border-radius:5px;margin-bottom:8px;text-align:center;font-size:.85em"><span style="color:#00d4ff;font-weight:bold">Combined Capacity:</span> <span style="color:${us>ec?'#ff6b6b':'#ffd700'};font-weight:bold">${us}/${ec}</span></div>`;
+  h+=sim.components.map((c,i)=>{
+    const isCSM=c.squadLeaderCompId&&sim.components.find(x=>x.id===c.squadLeaderCompId&&(x.frameTags||'').match(/\[Squad Leader/i));
+    const compRP=isCSM?0:Object.values(c.manufacturers||{}).reduce((a,l)=>a+l,0);
+    const cMods=(sim.modules||[]).filter(m=>m._componentId===c.id);
+    const cus=(sim.modules||[]).filter(m=>{if(m._componentId!==c.id||isAttachment(m))return false;const et=fx?getModEffTags(m,sim.modules,fx):(m.tags||'');return!hasTag(et,'[Free]')}).length;
+    let ch=`<div class="comp-card${isCSM?' comp-squad-member':''}"><div class="comp-header"><span class="comp-title">Comp ${i+1}${c.frame?' — '+c.frame:''}${c.size?' ('+c.size+')':''}</span><span class="comp-manu-cost">RP:${compRP}</span></div>`;
+    if(isCSM){const leader=sim.components.find(x=>x.id===c.squadLeaderCompId);ch+=`<div class="info-box" style="padding:3px 6px"><div style="font-size:.75em">Squad member of <strong>${leader?.frame||'?'}</strong></div></div>`}
+    if(Object.keys(c.manufacturers||{}).length)ch+=`<div class="comp-manu-bar">${Object.entries(c.manufacturers).map(([mn,ml])=>`<span class="comp-manu-tag">${mn} R${ml}</span>`).join('')}</div>`;
+    if(c.frame&&cMods.length)ch+=`<div class="comp-mod-section"><div class="card-section-header"><span>Modules (${cus}/${c.capacity||0})</span></div>${renderMods(sim,cMods,fx,own)}</div>`;
+    if(c.pilot)ch+=pilotHTML(c.pilot,sim);
+    ch+='</div>';return ch}).join('');
+  if(fx?.virtualModules?.length)h+=fx.virtualModules.map(vm=>`<div class="virtual-mod"><strong>${vm.name}</strong> <span style="font-size:.72em;color:#a0aec0">${vm.tags}</span><div class="vm-source">from ${vm.source}</div></div>`).join('');
+  return h}
+
+function simCardHTML(sim,teamClass,own,opts={}){
+  const isNested=opts.isNested||false;const team=getTeamFor(sim.id);
+  const sqMem=isSquadMem(sim,team),sqCap=getSquadCap(sim),sqMems=sqCap>0?getSquadMems(sim.id,team):[];
+  const fx=computeEffects(sim);const ec=getEffCap(sim,fx),eft=getEffFT(sim,fx);
+  let fd='No Frame';if(sim.type==='combined'&&sim.combinedProfile){fd=sim.combinedProfile;const a=sim.components.filter(c=>c.frame).map(c=>c.frame);if(a.length)fd+=` (${a.join('+')})`}else if(sim.frame)fd=sim.frame;
+  const sl=getUsedSlots(sim,fx),uUnlic=countUnlic(sim,fx);
+  const sR=(l,k)=>own?`<div class="stat-row"><span class="stat-label">${l}</span><div class="stat-controls"><button class="icon-btn" onclick="updStat(${sim.id},'${k}',-1)">-</button><input type="number" class="stat-input" min="0" value="${sim[k]||0}" onchange="setStat(${sim.id},'${k}',this.value)"><button class="icon-btn" onclick="updStat(${sim.id},'${k}',1)">+</button></div></div>`:`<div class="stat-row"><span class="stat-label">${l}</span><span class="stat-value">${sim[k]||0}</span></div>`;
+  let cc=isNested?'sim-card nested-card':`sim-card ${teamClass}`;if(sqMem&&!isNested)cc+=' squad-member';if(sim.isMinimized)cc+=' minimized';
+  let h=`<div class="${cc}">`;
+  if(sqMem){const leader=team.find(s=>s.id===sim.squadLeaderId);h+=`<div class="info-box"><div>Squad member of <strong>${leader?.name||'?'}</strong></div></div>`}
+  if(fx.skipLogistics&&!sqMem)h+=`<div class="info-box"><div>Skips logistics (${fx.skipLogisticsReason||'effect'})</div></div>`;
+  h+=`<div class="sim-header"><div style="flex:1;min-width:160px"><span class="sim-name">${sim.name}</span><div class="frame-info"><span class="tag">${fd}</span>`;
+  if(sim.size)h+=`<span class="tag ${sizeTagClass(sim.size)}">${sim.size}</span>`;
+  if(sim.type==='combined')h+='<span class="tag combined">COMB</span>';
+  h+=`<span class="tag${sl>ec?' warning':''}">Cap ${sl}/${ec}</span>`;
+  if(hasTag(eft,'[Squad]'))h+='<span class="tag squad">Squad</span>';
+  if(sqCap>0)h+=`<span class="tag squad">Leader ${sqMems.length}/${sqCap}</span>`;
+  if(hasTag(eft,'[Nested]'))h+='<span class="tag nested-tag">Nested</span>';
+  if((sim.tempArmor||0)>0)h+=`<span class="tag" style="background:rgba(255,215,0,.2);color:#ffd700;border:1px solid #ffd700">Armor +${sim.tempArmor}</span>`;
+  h+='</div></div>';
+  h+='<div class="economy-bar">';
+  if(!sqMem&&!isNested)h+=`<div class="economy-item"><span class="economy-label">MRP:</span><span class="economy-value">${getManuRP(sim)}</span></div>`;
+  else h+=`<div class="economy-item"><span class="economy-label" style="color:#4caf50">FREE</span></div>`;
+  if(uUnlic)h+=`<div class="economy-item"><span class="economy-label" style="color:#ce93d8">[U]:</span><span class="economy-value" style="color:#ce93d8">${uUnlic}</span></div>`;
+  h+=`</div><div class="sim-actions"><button class="minimize-btn" onclick="togMin(${sim.id})">${sim.isMinimized?'+':'−'}</button></div></div>`;
+
+  const allFx=[...fx.notes,...fx.capacityNotes,...fx.frameTagMods.notes];
+  if(sim.isMinimized){const mc=(sim.modules||[]).filter(m=>!isAttachment(m)).length,pc=sim.type==='regular'?(sim.pilots||[]).length:sim.components.filter(c=>c.pilot).length;h+=`<div style="display:flex;gap:10px;font-size:.78em;color:#a0aec0;padding-top:4px;flex-wrap:wrap"><span>Modules: ${mc}/${ec}</span><span>Pilots: ${pc}</span>${allFx.length?`<span style="color:#81c784">✦ ${allFx.length}</span>`:''}</div>`}
+  if(!sim.isMinimized){
+    if(allFx.length)h+=`<div class="fx-box"><div style="font-weight:bold;margin-bottom:2px">Active Effects</div>${allFx.map(n=>`<div>${n}</div>`).join('')}</div>`;
+    const suppSlots=getSuppSlots(sim);
+    if(suppSlots>0&&own){const items=getUnlicItems(sim);const sup=sim.suppressedUnlicensed||[];h+=`<div class="info-box" style="border-color:#ce93d8;background:rgba(206,147,216,.08)"><div style="font-weight:bold;color:#ce93d8;margin-bottom:3px">Suppressor (${sup.length}/${suppSlots})</div>${items.length?items.map(it=>{const chk=sup.includes(it.key);return`<label style="display:flex;align-items:center;gap:4px;font-size:.78em;cursor:pointer;margin-bottom:2px"><input type="checkbox" ${chk?'checked':''} onchange="togSupp(${sim.id},'${it.key}')" style="width:12px;height:12px"><span${chk?' style="text-decoration:line-through;color:#81c784"':''}>${it.label}</span></label>`}).join(''):'<span style="font-size:.78em;color:#a0aec0">No [Unlicensed]</span>'}</div>`}
+    if(own){const ta=sim.tempArmor||0;h+=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;background:#1a2b4a;border-radius:6px;border:1px solid #2a3f5f"><div style="display:flex;align-items:center;gap:4px;font-size:.82em"><span style="color:#a0aec0;font-weight:bold">Temp Armor:</span><button class="icon-btn" onclick="remTA(${sim.id})" style="font-size:10px">-</button><span style="color:#ffd700;font-weight:bold;min-width:16px;text-align:center">${ta}</span><button class="icon-btn" onclick="addTA(${sim.id})" style="font-size:10px">+</button></div><button class="small-btn" style="border-color:#4caf50;color:#4caf50;margin-left:auto" onclick="if(confirm('Reset round?'))resetRound(${sim.id})">Reset Round</button></div>`}
+    if(sqCap>0&&sqMems.length>0){h+=`<div class="squad-section"><div class="card-section-header" style="color:#ffd700">Squad Members (${sqMems.length}/${sqCap})</div>`;sqMems.forEach(m=>h+=`<div style="font-size:.82em;padding:2px 6px;background:#2a3f5f;border-radius:4px;margin-bottom:2px">${m.name}</div>`);h+='</div>'}
+    if(sim.type==='combined'){
+      h+=`<div class="sim-body combined-mode"><div style="display:grid;grid-template-columns:190px 1fr;gap:10px;margin-bottom:8px"><div class="card-section"><div class="card-section-header">Stats</div>${sR('Spot','spotValue')}${sR('Def','defenseValue')}${sR('Move','moveValue')}</div><div class="card-section"><div class="card-section-header">Dice</div>${diceHTML(sim.id,'whiteDice','⚪','white',own)}${diceHTML(sim.id,'blackDice','⚫','black',own)}</div></div><div class="sim-column"><div class="card-section"><div class="card-section-header"><span>Components & Modules</span>${own?`<button class="small-btn" style="border-color:#4caf50;color:#4caf50;font-size:.65em" onclick="restoreAll(${sim.id})">Refresh All</button>`:''}</div>${compsHTML(sim,fx,own)}</div></div></div>`;
+    }else{
+      h+=`<div class="sim-body"><div class="sim-column"><div class="card-section"><div class="card-section-header">Stats</div>${sR('Spot','spotValue')}${sR('Def','defenseValue')}${sR('Move','moveValue')}</div><div class="card-section"><div class="card-section-header">Dice</div>${diceHTML(sim.id,'whiteDice','⚪','white',own)}${diceHTML(sim.id,'blackDice','⚫','black',own)}</div></div>`;
+      h+=`<div class="sim-column"><div class="card-section"><div class="card-section-header"><span>Modules (${sl}/${ec})</span>${own?`<button class="small-btn" style="border-color:#4caf50;color:#4caf50;font-size:.65em" onclick="restoreAll(${sim.id})">Refresh All</button>`:''}</div>`;
+      if(fx?.virtualModules?.length)h+=fx.virtualModules.map(vm=>`<div class="virtual-mod"><strong>${vm.name}</strong> <span style="font-size:.72em;color:#a0aec0">${vm.tags}</span><div class="vm-source">from ${vm.source}</div></div>`).join('');
+      h+=(sim.modules?.length?renderMods(sim,sim.modules,fx,own):'<p class="empty-msg">No modules</p>')+'</div></div>';
+      h+=`<div class="sim-column"><div class="card-section"><div class="card-section-header"><span>Pilots (${(sim.pilots||[]).length})</span></div>${!sim.pilots?.length?'<p class="empty-msg">No pilots</p>':sim.pilots.map(p=>pilotHTML(p,sim)).join('')}</div></div></div>`;
+    }
+    if(hasTag(eft,'[Nested]')&&sim.nestedInner){h+='<div class="nested-section"><div class="card-section-header" style="color:#ce93d8"><span>Nested Inner</span></div>';sim.nestedInner._parentId=sim.id;h+=simCardHTML(sim.nestedInner,teamClass,own,{isNested:true});h+='</div>'}
+  }h+='</div>';return h}
+
+function renderCostBar(team,eid){
+  if(!team.length){$(eid).innerHTML='';return}
+  const costed=team.filter(s=>!isSquadMem(s,team));const rawManu=costed.reduce((a,s)=>a+getManuRP(s),0);const lc=getLogCount(team);const pen=getLogPen(lc);const sqC=team.length-costed.length;const ul=countTeamUnlic(team);
+  $(eid).innerHTML=`<div class="cost-block"><div class="cost-label">Manu RP</div><div class="cost-number">${rawManu}</div></div><div class="cost-block"><div class="cost-label">Penalty</div><div class="cost-number penalty">${pen>0?'+'+pen:'None'}</div></div><div class="cost-block"><div class="cost-label">Total RP</div><div class="cost-number">${rawManu+pen}</div></div><div class="cost-block"><div class="cost-label">Logistics</div><div class="cost-number">${lc}${sqC?' +'+sqC+' sq':''}</div></div>${ul?`<div class="cost-block"><div class="cost-label" style="color:#ce93d8">[Unlicensed]</div><div class="cost-number" style="color:#ce93d8">${ul}</div></div>`:''}`}
+
+function render(){
+  const mine=myTeam(),opp=oppTeamArr();
+  $('listMine').innerHTML=mine.length?mine.map(s=>simCardHTML(s,'team-mine',true)).join(''):'<p class="empty-msg" style="text-align:center;padding:20px">Load your team JSON to begin</p>';
+  renderCostBar(mine,'costBarMine');
+  $('listOpp').innerHTML=opp.length?opp.map(s=>simCardHTML(s,'team-opp',false)).join(''):'<p class="empty-msg" style="text-align:center;padding:20px">Waiting for opponent\'s team...</p>';
+  renderCostBar(opp,'costBarOpp');
+}
+
+/* ═══ FILE LOADING ═══ */
+function migrateDicePool(o){if(!o)return[];if(Array.isArray(o))return o;const out=[];Object.entries(o).forEach(([k,d])=>{const sz=parseInt(k.substring(1));if(d.results)d.results.forEach(v=>{if(v!==null)out.push({size:sz,value:v})})});return out}
+function migrateTeam(raw){return(raw||[]).map(r=>{if(r.systems&&!r.modules){r.modules=r.systems;delete r.systems}return{...r,type:r.type||(r.isCombined?'combined':'regular'),manufacturers:r.manufacturers||{},frame:r.frame||r.frameType||null,combinedProfile:r.combinedProfile||null,
+  components:(r.components||[]).map(c=>({...c,id:c.id||generateId(),manufacturers:c.manufacturers||{},capacity:c.capacity||0,size:c.size||null,frameTags:c.frameTags||'',squadLeaderCompId:c.squadLeaderCompId||null,pilot:c.pilot?{...c.pilot,is_ai:c.pilot.is_ai||false,personality_id:c.pilot.personality_id||null,talents:c.pilot.talents||[]}:null})),
+  componentRequirements:r.componentRequirements||null,capacity:r.capacity||0,size:r.size||null,frameTags:r.frameTags||'',spotValue:r.spotValue||0,defenseValue:r.defenseValue||0,moveValue:r.moveValue||0,whiteDice:migrateDicePool(r.whiteDice||r.pool),blackDice:migrateDicePool(r.blackDice||r.darkPool),
+  modules:(r.modules||r.systems||[]).map(m=>({...m,attachedToId:m.attachedToId||null,_componentId:m._componentId||null})),
+  pilots:(r.pilots||[]).map(p=>({...p,is_ai:p.is_ai||false,personality_id:p.personality_id||(p.is_ai?null:'Observant'),talents:p.talents||[]})),
+  squadLeaderId:r.squadLeaderId||null,nestedInner:r.nestedInner?migrateTeam([r.nestedInner])[0]:null,_parentId:r._parentId||null,tempArmor:r.tempArmor||0,suppressedUnlicensed:r.suppressedUnlicensed||[]}})}
+
+function loadMyTeam(e){
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=function(ev){try{
+    const d=JSON.parse(ev.target.result);const isRaw=Array.isArray(d);
+    const t=migrateTeam(isRaw?d:d.strikeTeam||d);
+    updateNextId();
+    if(mySide==='a')teamA=t;else teamB=t;
+    syncMyTeam();render();
+  }catch(err){alert('Error loading file.');console.error(err)}};
+  rd.readAsText(f);e.target.value='';
+}
+
+function loadGameData(e){const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=function(ev){try{const d=JSON.parse(ev.target.result);if(d.producers)Object.assign(gameData,{producers:d.producers});if(d.pilot_classes)gameData.pilot_classes=d.pilot_classes;if(d.pilot_personalities)gameData.pilot_personalities=d.pilot_personalities;updateGDStatus();render();alert(`Loaded: ${Object.keys(d.producers||{}).length} producers, ${Object.keys(d.pilot_classes||{}).length} classes.`)}catch(err){alert('Error.');console.error(err)}};rd.readAsText(f);e.target.value=''}
+function updateGDStatus(){const pc=Object.keys(gameData.producers||{}).length,cc=Object.keys(gameData.pilot_classes||{}).length;const txt=(pc||cc)?`Data: ${pc} producers, ${cc} classes`:'No game data';['gdStatusLobby','gdStatusCombat'].forEach(id=>{const el=$(id);if(el){el.textContent=txt;el.className=(pc||cc)?'game-data-hint loaded':'game-data-hint'}})}
+</script>
+</body>
+</html>
